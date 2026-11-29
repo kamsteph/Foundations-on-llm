@@ -26,6 +26,9 @@ def split(ids, train_fraction=0.9):
 
 def get_batch(data, T, B):
     starts = torch.randint(len(data) - T, size=(B,))
+    # inputs
     x = torch.stack([data[s:s + T] for s in starts])
+    
+    # targets
     y = torch.stack([data[s + 1:s + T + 1] for s in starts])
     return x, y
