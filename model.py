@@ -32,28 +32,32 @@ class Head(nn.Module):
       weights = F.softmax(scores, dim=-1)
       return weights @ v
 
-class SingleHeadModel(nn.Module): 
-  def __init__(self, vocab_size, embed_size, head_size, block_size): 
-    super().__init__()
-    self.block_size = block_size
-    self.token_embedding = nn.Embedding(vocab_size, embed_size)
-    self.position_embedding = nn.Embedding(block_size, embed_size)
-    self.head = Head(embed_size, head_size, block_size)
-    self.output = nn.Linear(head_size, vocab_size)
+class TinyGPT(nn.Module):
+    def __init__(self, vocab_size, embed_size, num_heads, num_layers, block_size):
+        super().__init__()
+        self.block_size = block_size
+        self.token_embedding = nn.Embedding(vocab_size, embed_size)
+        self.position_embedding = nn.Embedding(block_size, embed_size)
+        self.blocks = nn.Sequential(
+            *[Block(embed_size, num_heads, block_size) for _ in range(num_layers)]
+        )
+        self.final_norm = nn.LayerNorm(embed_size)
+        self.output = nn.Linear(embed_size, vocab_size)
 
-  def forward(self, idx, targets=None): 
-    B, T = idx.shape
-    positions = torch.arange(T, device=idx.device)
-    x = self.token_embedding(idx) + self.position_embedding(positions)
-    x = self.head(x)
-
-    logits = self.output(x)
-    if targets is None: 
-      return logits, None      
-    B, T, V = logits.shape
-    loss = F.cross_entropy(logits.view(B * T, V), targets.view(B * T))
-    return logits, loss
-
+    def forward(self, idx, targets=None):
+        B, T = idx.shape
+        positions = torch.arange(T, device=idx.device)
+        x = self.token_embedding(idx) + self.position_embedding(positions)
+        x = self.blocks(x)
+        x = self.final_norm(x)                      # final norm
+        logits = self.output(x)                 # output layer
+        # same loss code as before
+        if targets is None: 
+          return logits, None      
+        B, T, V = logits.shape
+        loss = F.cross_entropy(logits.view(B * T, V), targets.view(B * T))
+        return logits, loss
+        
 class MultiHead(nn.Module):
     def __init__(self, num_heads, embed_size, head_size, block_size):
         super().__init__()
@@ -70,9 +74,9 @@ class FeedForward(nn.Module):
     def __init__(self, embed_size):
         super().__init__()
         self.net = nn.Sequential(
-            nn.Linear(embed_size, embed_size),
+            nn.Linear(embed_size, 4 * embed_size),
             nn.ReLU(),
-            nn.Linear(embed_size, embed_size),
+            nn.Linear(4 * embed_size, embed_size),
         )
 
     def forward(self, x):
